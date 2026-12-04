@@ -243,14 +243,22 @@ export class SchemaFetcher {
 		url: string,
 	): FetchError {
 		const status = err?.status;
-		if (typeof status !== 'number') {
-			// 网络层错误（DNS 失败、连接被拒、超时等）都值得重试。
-			const message = err?.responseText ?? '网络请求失败';
+		const rawMessage = err?.responseText ?? '';
+
+		// request-light 在网络层失败（DNS、连接被拒、超时、TLS 等）时，
+		// 会把 status 伪造成 404，responseText 形如
+		//   "Unable to connect to <url>. Error: <cause>"
+		// 若直接按 404 处理会被判为不可重试，把瞬时网络故障误报成「资源不存在」。
+		// 因此这里必须先识别这类伪装，按可重试的网络错误处理。
+		const looksLikeNetworkFailure = /Unable to (connect|access) to /i.test(rawMessage);
+
+		if (looksLikeNetworkFailure || typeof status !== 'number') {
+			const message = rawMessage || '网络请求失败';
 			return new FetchError(message, undefined, true);
 		}
 
 		const description = getErrorStatusDescription(status) || `HTTP ${status}`;
-		const body = (err.responseText ?? '').substring(0, 200).replace(/\s+/g, ' ').trim();
+		const body = rawMessage.substring(0, 200).replace(/\s+/g, ' ').trim();
 		const message = `${description}${body ? `：${body}` : ''}`;
 
 		// 5xx 与 429（限流）属于可恢复错误；4xx（除 408/429）重试也没有意义。

@@ -75,6 +75,8 @@ export class JsonLanguageServiceHost implements vscode.Disposable {
 		private readonly log: Logger,
 	) {
 		this.service = getLanguageService({
+			// 所有 schema 内容（含 $ref 递归引用到的外部文档）都必须经过 provider，
+			// 这样它们才会命中缓存、走条件请求与重试，而不是被语言服务直接读取。
 			schemaRequestService: async (uri: string) => {
 				const resolved = await this.provider.resolve(uri);
 				if (!resolved) {
@@ -82,6 +84,19 @@ export class JsonLanguageServiceHost implements vscode.Disposable {
 					throw new Error(`无法提供 schema：${uri}`);
 				}
 				return resolved.content;
+			},
+			// 必需：缺少它时，语言服务无法把相对路径的 `$schema` / `$ref`
+			// 解析成正确的绝对 URI，会退化成 `file:///./xxx` 这类无效地址
+			// （表现为「无法读取文件 '/xxx'」的假错误）。
+			workspaceContext: {
+				resolveRelativePath: (relativePath: string, resource: string): string => {
+					try {
+						return new URL(relativePath, resource).toString();
+					} catch {
+						// resource 本身不是合法 URL 时保持原样，交给上层报错。
+						return relativePath;
+					}
+				},
 			},
 		});
 	}

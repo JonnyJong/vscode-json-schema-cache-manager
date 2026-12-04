@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 import type { SchemaCache } from '../cache/store';
 import type { SchemaContentProvider } from '../schema/provider';
 import type { SchemaAssociationCollector } from '../schema/associations';
+import { collectSchemaUrisForDocument } from '../schema/associations';
 import type { DiagnosticsController } from '../ui/diagnostics';
 import { shortenUri } from '../ui/statusBar';
 import type { Logger } from '../util/logger';
@@ -61,7 +62,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Command
 		}),
 
 		vscode.commands.registerCommand('jsonSchemaCache.refreshAll', async () => {
-			const uris = collectActiveSchemaUris(deps);
+			const uris = await collectActiveSchemaUris(deps);
 			if (uris.length === 0) {
 				void vscode.window.showInformationMessage('当前文件没有关联任何 JSON Schema。');
 				return;
@@ -166,12 +167,28 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Command
 }
 
 /** 当前活动文档涉及的 schema URI。 */
-function collectActiveSchemaUris(deps: CommandDeps): string[] {
+/**
+ * 当前活动文档涉及的 schema URI。
+ *
+ * 这里实时计算而不是复用 `diagnostics` 里缓存的集合：
+ * 后者要等第一次诊断跑完才有值，若用户在打开文件后立刻点「全部刷新」，
+ * 会拿到空数组导致命令静默无效。
+ */
+async function collectActiveSchemaUris(deps: CommandDeps): Promise<string[]> {
 	const document = vscode.window.activeTextEditor?.document;
 	if (!document) {
 		return [];
 	}
-	return deps.diagnostics.getDocumentSchemas(document.uri.toString());
+	const [associationList, settings] = await Promise.all([
+		deps.associations.getAssociations(),
+		deps.associations.getSettings(),
+	]);
+	return collectSchemaUrisForDocument(
+		document.getText(),
+		document.uri.toString(),
+		associationList,
+		settings,
+	);
 }
 
 /** 清空全部缓存（不含确认对话框，由调用方决定是否询问）。 */

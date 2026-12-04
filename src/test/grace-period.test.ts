@@ -163,11 +163,22 @@ suite('JSON Schema 缓存 · 宽限期策略', () => {
 			'清空后缓存应为空，否则本用例失去意义',
 		);
 
-		// 断网：请求必然失败。
-		server.setOffline(true);
-
 		const doc = await vscode.workspace.openTextDocument(documentUri);
 		await vscode.window.showTextDocument(doc);
+
+		// 先联网确认文档确实关联上了 schema（否则后面的「失败」无从谈起）。
+		server.setOffline(false);
+		await vscode.commands.executeCommand('jsonSchemaCache.refreshAll');
+		await waitFor('应能正常加载 schema 并产生类型诊断', () => hasTypeError(documentUri), 30000);
+
+		// 再清空缓存并断网，制造「完全无缓存 + 请求失败」场景。
+		await vscode.commands.executeCommand('jsonSchemaCache._clearCacheNoConfirm');
+		assert.strictEqual(
+			await vscode.commands.executeCommand<number>('jsonSchemaCache._getCacheCount'),
+			0,
+			'清空后缓存应为空',
+		);
+		server.setOffline(true);
 		await vscode.commands.executeCommand('jsonSchemaCache.refreshAll');
 
 		// 无缓存兜底时，必须明确报出「无法加载 schema」，
