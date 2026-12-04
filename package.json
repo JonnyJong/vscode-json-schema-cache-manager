@@ -4,8 +4,9 @@
   "description": "离线可用的 JSON Schema 缓存：接管 JSON 校验，支持 ETag / Last-Modified 条件请求、失败自动重试与热刷新。",
   "version": "0.0.1",
   "publisher": "jonny",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
-    "vscode": "^1.88.0"
+    "vscode": "^1.146.0"
   },
   "categories": [
     "Other"
@@ -131,10 +132,11 @@
     "build:prod": "node scripts/build.mjs --production",
     "watch": "node scripts/build.mjs --watch",
     "compile": "pnpm run build",
-    "typecheck": "tsc -p ./",
+    "typecheck": "tsc -p ./ --noEmit",
     "lint": "eslint src",
     "pretest": "pnpm run build && pnpm run lint",
-    "test": "vscode-test"
+    "test": "vscode-test",
+    "package": "node scripts/build.mjs --production && vsce package --no-dependencies --allow-missing-repository"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
@@ -142,6 +144,7 @@
     "@types/vscode": "^1.146.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.0.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.5.0",
     "typescript": "^6.0.3",

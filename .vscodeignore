@@ -1,13 +1,23 @@
-.vscode/**
-.vscode-test/**
-node_modules/**
+# 源码与构建脚本（运行时只需要 out/extension.js）
 src/**
 scripts/**
-tmp/**
-**/*.map
 **/*.ts
 **/tsconfig.json
 **/eslint.config.mjs
+
+# 测试相关：产物与配置都不必随扩展分发
+out/test/**
+.vscode-test/**
 **/.vscode-test.*
+
+# 开发环境
+.vscode/**
+node_modules/**
+tmp/**
 pnpm-lock.yaml
+.gitignore
 vsc-extension-quickstart.md
+**/*.map
+
+# 打包产物自身
+*.vsix

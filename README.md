@@ -110,20 +110,33 @@ schema 内容更新后，插件会让语言服务的 schema 解析缓存失效�
 ## 已知限制
 
 - 本扩展接管的是**诊断**。内置 JSON 扩展的补全、悬停等功能仍由它自己提供，
-  因此这些功能在完全离线且它自身缓存未命中时，可能仍拿不到 schema。
-- 只缓存 `http` / `https` 的 schema。`vscode://` 内置 schema 与 `file://` 本地文件
-  按原样读取，不参与缓存（本地文件本身就是持久的）。
+  因此这些功能在完全离线且它自身缓存未命中时，仍可能拿不到 schema。
+- 只对 `http` / `https` 的 schema 做持久化缓存。`$ref` 引用到的远程文档同样走缓存；
+  `vscode://` 内置 schema 与 `file://` 本地文件按需读取（本地文件本身就是持久的）。
+- `vscode://schemas/settings/configurationDefaults` 这类由主进程注册的 schema，
+  在 VS Code 启动初期可能尚未就绪。本扩展会做短暂重试，但仍存在极小概率读到空内容。
+
+## 安装
+
+从 `.vsix` 安装：
+
+```bash
+code --install-extension json-schema-cache-manager-0.0.1.vsix
+```
 
 ## 开发
 
 ```bash
 pnpm install
 pnpm run watch        # 增量构建（esbuild）
-pnpm run typecheck    # 仅类型检查
+pnpm run typecheck    # 仅类型检查（esbuild 不做类型检查）
 pnpm run lint
 pnpm test             # 在真实 VS Code 宿主中跑集成测试
+pnpm run package      # 生产构建并打包成 .vsix
 ```
 
 `vscode-json-languageservice` 是 ESM-only 的包，因此构建使用 esbuild 打包为 CJS，
 而不是 `tsc` 直接输出。测试用 `scripts/run-tests.sh` 启动，它会重定向若干 XDG 目录并
 强制使用 X11——这是为在无 Wayland、且 `/run` 只读的受限环境中运行所必需的。
+
+更多实现细节、设计取舍以及**排查时踩过的坑**，见仓库中的 `DEVELOPMENT.md`。
