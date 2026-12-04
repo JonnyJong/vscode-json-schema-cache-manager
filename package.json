@@ -1,44 +1,160 @@
 {
   "name": "json-schema-cache-manager",
-  "displayName": "json-schema-cache-manager",
-  "description": "",
+  "displayName": "JSON Schema Cache Manager",
+  "description": "离线可用的 JSON Schema 缓存：接管 JSON 校验，支持 ETag / Last-Modified 条件请求、失败自动重试与热刷新。",
   "version": "0.0.1",
+  "publisher": "jonny",
   "engines": {
-    "vscode": "^1.146.0"
+    "vscode": "^1.88.0"
   },
   "categories": [
     "Other"
   ],
-  "activationEvents": [],
+  "keywords": [
+    "json",
+    "schema",
+    "cache",
+    "offline"
+  ],
+  "activationEvents": [
+    "onLanguage:json",
+    "onLanguage:jsonc"
+  ],
   "main": "./out/extension.js",
   "contributes": {
+    "configurationDefaults": {
+      "json.validate.enable": false
+    },
+    "configuration": {
+      "title": "JSON Schema 缓存",
+      "properties": {
+        "jsonSchemaCache.cacheTtlHours": {
+          "type": "number",
+          "default": 720,
+          "minimum": 0,
+          "markdownDescription": "缓存有效期（小时）。超过该时间的缓存会被视为过期，但**仍然作为离线兜底可用**。设为 `0` 表示永不过期。默认 720 小时（30 天）。"
+        },
+        "jsonSchemaCache.gracePeriodMs": {
+          "type": "number",
+          "default": 1000,
+          "minimum": 0,
+          "markdownDescription": "宽限期（毫秒）。打开文档时仍会照常发起请求：在宽限期内返回则直接用响应结果；超过宽限期则先使用缓存，响应抵达后再更新并热刷新诊断。设为 `0` 表示立即使用缓存、完全后台刷新。"
+        },
+        "jsonSchemaCache.maxRetries": {
+          "type": "number",
+          "default": 3,
+          "minimum": 0,
+          "markdownDescription": "请求失败后的最大重试次数（不含首次请求）。仅对网络错误、超时、HTTP 5xx / 408 / 429 生效，4xx 不会重试。"
+        },
+        "jsonSchemaCache.retryInitialDelayMs": {
+          "type": "number",
+          "default": 500,
+          "minimum": 0,
+          "markdownDescription": "首次重试前的等待时间（毫秒），后续按指数退避递增。"
+        },
+        "jsonSchemaCache.retryBackoffFactor": {
+          "type": "number",
+          "default": 2,
+          "minimum": 1,
+          "markdownDescription": "退避倍数。第 n 次重试等待 `retryInitialDelayMs * factor^n` 毫秒。"
+        },
+        "jsonSchemaCache.retryMaxDelayMs": {
+          "type": "number",
+          "default": 15000,
+          "minimum": 0,
+          "markdownDescription": "单次重试等待时间的上限（毫秒）。"
+        },
+        "jsonSchemaCache.requestTimeoutMs": {
+          "type": "number",
+          "default": 10000,
+          "minimum": 1000,
+          "markdownDescription": "单次 HTTP 请求的超时时间（毫秒）。超时会被视为可重试的网络错误。"
+        },
+        "jsonSchemaCache.statusBar.enable": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "在状态栏显示当前文件的 Schema 缓存状态。仅在当前文件确实需要加载 Schema 时才出现。"
+        },
+        "jsonSchemaCache.logRequests": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "在输出面板输出详细的请求日志（包含 schema URL、条件请求头等）。排查网络问题时开启。"
+        },
+        "jsonSchemaCache.validate.enable": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "由本扩展提供 JSON 校验。关闭后本扩展不再报错，同时会恢复内置 JSON 扩展的校验（`json.validate.enable` 交还给它）。"
+        }
+      }
+    },
     "commands": [
       {
-        "command": "json-schema-cache-manager.helloWorld",
-        "title": "Hello World"
+        "command": "jsonSchemaCache.refreshAll",
+        "title": "全部刷新",
+        "category": "JSON Schema 缓存"
+      },
+      {
+        "command": "jsonSchemaCache.refreshOne",
+        "title": "刷新指定缓存",
+        "category": "JSON Schema 缓存"
+      },
+      {
+        "command": "jsonSchemaCache.refreshCache",
+        "title": "刷新指定缓存（多选）",
+        "category": "JSON Schema 缓存"
+      },
+      {
+        "command": "jsonSchemaCache.clearCache",
+        "title": "清空缓存",
+        "category": "JSON Schema 缓存"
+      },
+      {
+        "command": "jsonSchemaCache.deleteCache",
+        "title": "清理指定缓存",
+        "category": "JSON Schema 缓存"
+      },
+      {
+        "command": "jsonSchemaCache.showDetails",
+        "title": "输出所有缓存状态和信息",
+        "category": "JSON Schema 缓存"
+      },
+      {
+        "command": "jsonSchemaCache.showOutput",
+        "title": "显示输出面板",
+        "category": "JSON Schema 缓存"
       }
     ]
   },
   "scripts": {
-    "vscode:prepublish": "pnpm run compile",
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "pretest": "pnpm run compile && pnpm run lint",
+    "vscode:prepublish": "pnpm run build:prod",
+    "build": "node scripts/build.mjs",
+    "build:prod": "node scripts/build.mjs --production",
+    "watch": "node scripts/build.mjs --watch",
+    "compile": "pnpm run build",
+    "typecheck": "tsc -p ./",
     "lint": "eslint src",
+    "pretest": "pnpm run build && pnpm run lint",
     "test": "vscode-test"
   },
   "devDependencies": {
-    "@types/vscode": "^1.146.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "24.x",
-    "typescript-eslint": "^8.61.1",
+    "@types/vscode": "^1.146.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.0.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.5.0",
     "typescript": "^6.0.3",
-    "@vscode/test-cli": "^0.0.15",
-    "@vscode/test-electron": "^3.0.0"
+    "typescript-eslint": "^8.61.1"
   },
   "overrides": {
     "diff": "^8.0.4",
     "serialize-javascript": "^7.0.6"
+  },
+  "dependencies": {
+    "request-light": "^0.8.0",
+    "vscode-json-languageservice": "6.0.0-next.3",
+    "vscode-languageserver-textdocument": "^1.0.16",
+    "vscode-languageserver-types": "^3.18.6"
   }
 }

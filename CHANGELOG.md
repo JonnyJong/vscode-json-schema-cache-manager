@@ -1,9 +1,13 @@
-# Change Log
+# 变更记录
 
-All notable changes to the "json-schema-cache-manager" extension will be documented in this file.
+## 0.0.1
 
-Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
+初始版本。
 
-## [Unreleased]
-
-- Initial release
+- 接管 JSON 校验，替代内置 JSON 扩展的 schema 加载链路
+- 磁盘缓存：ETag / Last-Modified 条件请求、重定向跟随、原子写入
+- stale-while-revalidate 加载策略，宽限期可配置（`0` 表示立即用缓存）
+- 失败按指数退避自动重试（5xx / 408 / 429 / 网络错误）
+- schema 更新后热刷新诊断，无需关闭标签页
+- 状态栏状态指示 + 悬停列表（逐项刷新 / 全部刷新）
+- 命令：清空缓存、全部刷新、清理指定缓存、刷新指定缓存、输出缓存报告
