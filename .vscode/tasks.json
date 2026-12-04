@@ -1,20 +1,61 @@
 // See https://go.microsoft.com/fwlink/?LinkId=733558
 // for the documentation about the tasks.json format
+//
+// F5 会先跑 build: watch。esbuild 的 watch 模式是常驻进程、永不退出，
+// 因此必须声明 isBackground，并配一个能识别「构建完成」的自定义 problemMatcher。
+//
+// 不能沿用 $tsc-watch：它靠 tsc 的固定输出（"Found 0 errors. Watching for file changes."）
+// 判定完成，而 esbuild 打印的是 "[watch] build finished, watching for changes..."，
+// 两者对不上会让 VS Code 一直等下去（表现为 F5 卡在 preLaunchTask）。
+//
+// 这里直接用 shell 调 node 脚本、而不是 npm script：
+// npm 会在前面打印若干横幅行，可能干扰 beginsPattern 的判定。
 {
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"type": "npm",
-			"script": "watch",
-			"problemMatcher": "$tsc-watch",
+			"label": "build: watch",
+			"type": "shell",
+			"command": "node",
+			"args": ["scripts/build.mjs", "--watch"],
 			"isBackground": true,
+			"problemMatcher": {
+				"owner": "esbuild",
+				"fileLocation": ["relative", "${workspaceFolder}"],
+				"pattern": {
+					// esbuild 的错误块形如：
+					//   ✘ [ERROR] Expected identifier but found ";"
+					//       src/extension.ts:102:16:
+					// 这里只做尽力解析，构建状态判定依赖下面的 background 规则。
+					"regexp": "^\\s*(?:✘\\s*)?\\[?(ERROR|WARNING)\\]?\\s+(.+)$",
+					"severity": 1,
+					"message": 2
+				},
+				"background": {
+					"activeOnStart": true,
+					// 构建开始：首次是 "[build] watching..."，重建是 "[watch] build started"
+					"beginsPattern": "^\\[watch\\] build started|^\\[build\\] watching",
+					// 构建结束：首次是 "...build finished, watching for changes..."，重建是 "[watch] build finished"
+					"endsPattern": "^\\[watch\\] build finished"
+				}
+			},
 			"presentation": {
-				"reveal": "never"
+				"reveal": "never",
+				"panel": "dedicated",
+				"clear": true
 			},
 			"group": {
 				"kind": "build",
 				"isDefault": true
 			}
+		},
+		{
+			// 一次性构建 + 类型检查。esbuild 只转译、不做类型检查，因此显式串上 tsc。
+			"label": "build: once",
+			"type": "shell",
+			"command": "node scripts/build.mjs && npx tsc -p ./ --noEmit",
+			"problemMatcher": ["$tsc"],
+			"group": "build"
 		}
 	]
 }
