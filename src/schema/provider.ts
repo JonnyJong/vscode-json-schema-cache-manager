@@ -72,6 +72,8 @@ const BLOCKED_UNTRUSTED_WORKSPACE = '工作区未受信任，已禁止下载 sch
  */
 export class SchemaContentProvider implements vscode.Disposable {
 	private readonly states = new Map<string, UriState>();
+	/** 本地（vscode:// / file://）schema 的一次性读取失败，避免重复读取与反复报错。 */
+	private readonly localFailures = new Map<string, string>();
 	private readonly onDidUpdateEmitter = new vscode.EventEmitter<string[]>();
 	/** schema 内容变化（需要热刷新诊断）时触发。 */
 	readonly onDidUpdate = this.onDidUpdateEmitter.event;
@@ -332,20 +334,79 @@ export class SchemaContentProvider implements vscode.Disposable {
 	}
 
 	/** 处理 vscode://、file:// 等非网络 schema，行为对齐内置扩展。 */
+	/**
+	 * 处理 `vscode://`、`file://` 等非网络 schema。
+	 *
+	 * 读取方式对齐内置 JSON 扩展：
+	 * - `vscode://` 必须用 `workspace.fs.readFile`。这类 schema 由 VS Code 内部的
+	 *   文件系统提供者动态生成，不是真实文件，`openTextDocument` 会抛 EntryNotFound。
+	 * - 其余本地协议用 `openTextDocument`，以便拿到编辑器里的最新内容。
+	 */
 	private async resolveLocal(uri: string): Promise<ResolvedSchemaContent | undefined> {
+		// 缓存这些一次性读失败，避免同一 URI 被反复读取。
+		const cachedFailure = this.localFailures.get(uri);
+		if (cachedFailure !== undefined) {
+			return undefined;
+		}
+
 		try {
 			const parsed = vscode.Uri.parse(uri);
 			if (parsed.scheme === 'untitled') {
 				this.log.warn(`无法把未命名文档当作 schema：${uri}`);
 				return undefined;
 			}
+
+			if (parsed.scheme === 'vscode') {
+				// vscode:// schema 由 VS Code 内部的文件系统提供者动态生成，
+				// 不是真实文件，必须用 workspace.fs.readFile（openTextDocument 会抛 EntryNotFound）。
+				// 且它在启动初期可能尚未注册完成，需要短暂重试，否则会在启动瞬间
+				// 读到 EntryNotFound 并把这个结果一直沿用下去。
+				const content = await this.readVscodeSchemaWithRetry(parsed);
+				return { uri, content, state: 'fresh' };
+			}
+
 			const doc = await vscode.workspace.openTextDocument(parsed);
 			return { uri, content: doc.getText(), state: 'fresh' };
 		} catch (error) {
 			this.log.warn(`加载本地 schema 失败：${uri} — ${String(error)}`);
+			this.localFailures.set(uri, String(error));
 			this.setStatus(uri, { state: 'missing-failed', loading: false, error: String(error), retryable: false });
 			return undefined;
 		}
+	}
+
+	/**
+	 * 读取 `vscode://` schema，对「尚未注册」的情况做短暂重试。
+	 *
+	 * VS Code 启动初期，部分内置 schema（例如
+	 * `vscode://schemas/settings/configurationDefaults`）还没被配置服务注册，
+	 * 此时读取会抛 EntryNotFound；几秒后即可正常读取。
+	 * 若不重试，一次时序性失败会被当作「该 schema 永远不可用」，
+	 * 导致 package.json 上出现一条再也消不掉的警告。
+	 */
+	private async readVscodeSchemaWithRetry(parsed: vscode.Uri): Promise<string> {
+		const delays = [150, 400, 800, 1500];
+		let lastError: unknown;
+
+		for (let attempt = 0; attempt <= delays.length; attempt++) {
+			try {
+				const data = await vscode.workspace.fs.readFile(parsed);
+				if (attempt > 0) {
+					this.log.debug(`vscode:// schema 第 ${attempt + 1} 次读取成功：${parsed.toString()}`);
+				}
+				return new TextDecoder().decode(data);
+			} catch (error) {
+				lastError = error;
+				// 只有「不存在」值得重试（启动时序问题）；其它错误立即抛出。
+				const isNotFound = /EntryNotFound|FileNotFound|Unable to read file/i.test(String(error));
+				if (!isNotFound || attempt === delays.length) {
+					throw error;
+				}
+				await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+			}
+		}
+
+		throw lastError;
 	}
 
 	/**
@@ -408,6 +469,7 @@ export class SchemaContentProvider implements vscode.Disposable {
 
 	dispose(): void {
 		this.states.clear();
+		this.localFailures.clear();
 		this.onDidUpdateEmitter.dispose();
 		this.onDidChangeStatusEmitter.dispose();
 	}

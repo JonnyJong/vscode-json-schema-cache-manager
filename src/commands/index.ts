@@ -163,6 +163,10 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Command
 
 		// 返回缓存条目数。供自动化测试断言前置条件（例如「确实处于无缓存状态」）。
 		vscode.commands.registerCommand('jsonSchemaCache._getCacheCount', () => cache.size),
+
+		// 返回当前所有已缓存的 schema URI，供测试断言某条 URL 是否入缓存。
+		vscode.commands.registerCommand('jsonSchemaCache._getCachedUris', () =>
+			cache.getAll().map(entry => entry.uri)),
 	);
 }
 

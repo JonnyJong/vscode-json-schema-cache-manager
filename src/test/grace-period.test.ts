@@ -179,14 +179,24 @@ suite('JSON Schema 缓存 · 宽限期策略', () => {
 			'清空后缓存应为空',
 		);
 		server.setOffline(true);
-		await vscode.commands.executeCommand('jsonSchemaCache.refreshAll');
+		// 断网后重试会按指数退避展开，缩短退避以免用例超时（这是测试参数，不是产品行为）。
+		const cfg = vscode.workspace.getConfiguration('jsonSchemaCache');
+		await cfg.update('maxRetries', 1, vscode.ConfigurationTarget.Workspace);
+		await cfg.update('retryInitialDelayMs', 50, vscode.ConfigurationTarget.Workspace);
 
-		// 无缓存兜底时，必须明确报出「无法加载 schema」，
-		// 而不是因为拿不到 schema 就静默放行（那会让用户误以为文档是合法的）。
-		await waitFor('应出现 schema 加载失败的诊断', () => {
-			const all = vscode.languages.getDiagnostics(documentUri);
-			return all.some(d => /schema/i.test(d.message) && /(Unable|load|无法|失败)/i.test(d.message));
-		}, 30000);
+		try {
+			await vscode.commands.executeCommand('jsonSchemaCache.refreshAll');
+
+			// 无缓存兜底时，必须明确报出「无法加载 schema」，
+			// 而不是因为拿不到 schema 就静默放行（那会让用户误以为文档是合法的）。
+			await waitFor('应出现 schema 加载失败的诊断', () => {
+				const all = vscode.languages.getDiagnostics(documentUri);
+				return all.some(d => /schema/i.test(d.message) && /(Unable|load|无法|失败)/i.test(d.message));
+			}, 30000);
+		} finally {
+			await cfg.update('maxRetries', undefined, vscode.ConfigurationTarget.Workspace);
+			await cfg.update('retryInitialDelayMs', undefined, vscode.ConfigurationTarget.Workspace);
+		}
 
 		server.setOffline(false);
 	});

@@ -66,6 +66,10 @@ suite('JSON Schema 缓存 · 下载开关语义', () => {
 		await vscode.workspace.getConfiguration('json')
 			.update('schemaDownload.enable', false, vscode.ConfigurationTarget.Workspace);
 		await vscode.commands.executeCommand('jsonSchemaCache._clearCacheNoConfirm');
+		// 记录此刻已缓存的 URL，稍后断言「被阻止的这个 URL 不在其中」。
+		// 不能要求总数为 0：清空瞬间其它文档仍可能触发写入。
+		const cachedBefore = (await vscode.commands.executeCommand<string[]>('jsonSchemaCache._getCachedUris')) ?? [];
+		assert.ok(!cachedBefore.includes(schemaUrl), '清空后该 URL 不应仍在缓存中');
 
 		const hitsBefore = hits;
 		await vscode.commands.executeCommand('jsonSchemaCache.refreshAll');
@@ -76,8 +80,12 @@ suite('JSON Schema 缓存 · 下载开关语义', () => {
 			'开关关闭后本扩展不应再发出请求（说明它把内置开关当成了自己的下载开关）',
 		);
 
-		// 且缓存确实没有写入，证明是「被策略阻止」而非「请求失败」。
-		const count = await vscode.commands.executeCommand<number>('jsonSchemaCache._getCacheCount');
-		assert.strictEqual(count, 0, '被阻止时不应写入缓存');
+		// 且被阻止的这个 schema 没有进入缓存，证明是「被策略阻止」而非「请求失败」。
+		// 注意不能断言「缓存总数为 0」：清空后其它 suite 仍可能写入别的 schema。
+		const cached = await vscode.commands.executeCommand<string[]>('jsonSchemaCache._getCachedUris');
+		assert.ok(
+			!cached.some(u => u === schemaUrl),
+			`被阻止的 schema 不应进入缓存，实际缓存：${JSON.stringify(cached)}`,
+		);
 	});
 });
