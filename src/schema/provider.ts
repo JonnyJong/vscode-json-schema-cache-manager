@@ -360,6 +360,23 @@ export class SchemaContentProvider implements vscode.Disposable {
 				this.log.debug(`已有请求在途，跳过重复刷新：${key}`);
 				return;
 			}
+
+			// 手动刷新同样必须走安全策略：否则「关掉下载开关」或「域名不可信」时，
+			// 用户点一下刷新按钮就绕过了限制，向任意地址发请求。
+			const blocking = this.checkBlocked(key);
+			if (blocking) {
+				const fallback = await this.readCache(key);
+				this.setStatus(key, {
+					state: 'blocked',
+					error: blocking,
+					loading: false,
+					retryable: false,
+					cachedAt: fallback?.cachedAt,
+				});
+				this.log.warn(`拒绝刷新 schema：${key} — ${blocking}`);
+				return;
+			}
+
 			const entry = this.cache.get(key);
 			const cached = await this.readCache(key);
 			this.setStatus(key, { loading: true, error: undefined, retryable: true });

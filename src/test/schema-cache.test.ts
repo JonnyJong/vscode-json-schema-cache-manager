@@ -111,6 +111,9 @@ suite('JSON Schema 缓存 · 端到端', () => {
 
 		// 通过设置把 schema 关联到这个文档。
 		const config = vscode.workspace.getConfiguration('json');
+		// 显式确保下载开关为开启：本 suite 依赖真实网络抓取，
+		// 不能依赖其它测试是否把它改过（测试之间必须互相隔离）。
+		await config.update('schemaDownload.enable', true, vscode.ConfigurationTarget.Workspace);
 		await config.update(
 			'schemas',
 			[{ url: schemaUri, fileMatch: ['**/cache-test.json'] }],

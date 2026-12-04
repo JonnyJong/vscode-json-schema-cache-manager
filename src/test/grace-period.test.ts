@@ -90,6 +90,10 @@ suite('JSON Schema 缓存 · 宽限期策略', () => {
 
 	setup(async () => {
 		server = await startSlowServer();
+		// 显式确保下载开关为开启：本 suite 依赖真实网络抓取，
+		// 不能依赖其它测试是否把它改过（测试之间必须互相隔离）。
+		await vscode.workspace.getConfiguration('json')
+			.update('schemaDownload.enable', true, vscode.ConfigurationTarget.Workspace);
 		await vscode.workspace.getConfiguration('json').update(
 			'schemas',
 			[{ url: server.url, fileMatch: ['**/grace-test.json'] }],
