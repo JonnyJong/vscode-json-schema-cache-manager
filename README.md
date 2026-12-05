@@ -139,4 +139,4 @@ pnpm run package      # 生产构建并打包成 .vsix
 而不是 `tsc` 直接输出。测试用 `scripts/run-tests.sh` 启动，它会重定向若干 XDG 目录并
 强制使用 X11——这是为在无 Wayland、且 `/run` 只读的受限环境中运行所必需的。
 
-更多实现细节、设计取舍以及**排查时踩过的坑**，见仓库中的 `DEVELOPMENT.md`。
+更多实现细节、设计取舍以及**排查时踩过的坑**，见 [DEVELOPMENT.md](DEVELOPMENT.md)。
